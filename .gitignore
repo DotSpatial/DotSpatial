@@ -196,3 +196,6 @@ _Pvt_Extensions/
 
 # Notepad ++
 *.bak
+
+# Code Rush
+.cr/
