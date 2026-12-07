@@ -217,6 +217,11 @@ namespace DotSpatial.Controls
             }
         }
 
+        /// <summary>
+        /// Gets the number of immediate layers in the map frame's layer collection.
+        /// </summary>
+        public override int Count => _layers.Count;
+
         /// <inheritdoc />
         public override bool EventsSuspended => _layers.EventsSuspended;
 

@@ -213,32 +213,15 @@ namespace DotSpatial.Data.Forms
         {
             _controlRectangle.Width = ClientRectangle.Width;
             _controlRectangle.Height = ClientRectangle.Height;
-            int dw = _documentRectangle.Width;
-            int dh = _documentRectangle.Height;
-            int cw = Width;
-            int ch = Height;
-            if (dw == 0 || dh == 0) return; // prevent divide by 0
-            if (cw == 0 || ch == 0) return;
-            _scrHorizontal.LargeChange = (cw * cw) / dw;
-            _scrVertical.LargeChange = (ch * ch) / dh;
-            _scrHorizontal.Maximum = dw;
-            _scrVertical.Maximum = dh;
-            if (dw <= cw)
-            {
-                _scrHorizontal.Visible = false;
-            }
-            else
-            {
-                if (_scrHorizontal.Enabled) _scrHorizontal.Visible = true;
-            }
+            int x = ResetScrollBar(_scrHorizontal, _documentRectangle.Width, _controlRectangle.Width, _controlRectangle.X);
+            int y = ResetScrollBar(_scrVertical, _documentRectangle.Height, _controlRectangle.Height, _controlRectangle.Y);
 
-            if (dh <= ch)
+            // The page buffer must be redrawn if the document has moved.
+            if (_controlRectangle.X != x || _controlRectangle.Y != y)
             {
-                _scrVertical.Visible = false;
-            }
-            else
-            {
-                if (_scrVertical.Enabled) _scrVertical.Visible = true;
+                _controlRectangle.Location = new Point(x, y);
+                IsInitialized = false;
+                Invalidate();
             }
 
             _lblCorner.Visible = _scrVertical.Visible || _scrHorizontal.Visible;
@@ -267,12 +250,6 @@ namespace DotSpatial.Data.Forms
         /// <param name="e">The paint event args.</param>
         protected virtual void OnDraw(PaintEventArgs e)
         {
-            if (_firstDrawing == false)
-            {
-                ResetScroll();
-                _firstDrawing = true;
-            }
-
             e.Graphics.FillRectangle(_backcolorBrush, e.ClipRectangle); // in client coordinates, the clip-rectangle is the area to clear
             e.Graphics.DrawImage(Page, e.ClipRectangle, e.ClipRectangle, GraphicsUnit.Pixel);
         }
@@ -312,21 +289,33 @@ namespace DotSpatial.Data.Forms
         /// <param name="e">The paint event args.</param>
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (_firstDrawing == false)
+            {
+                ResetScroll();
+                _firstDrawing = true;
+            }
+
             Rectangle clip = e.ClipRectangle;
-            if (clip.IsEmpty) clip = ClientRectangle;
+            if (clip.IsEmpty)
+            {
+                clip = ClientRectangle;
+            }
+
             if (IsInitialized == false || Page == null)
             {
                 Initialize(); // redraw the entire page buffer if necessary
             }
 
-            using var buffer = new Bitmap(clip.Width, clip.Height);
-            using var g = Graphics.FromImage(buffer);
-            using var mat = new Matrix();
-            mat.Translate(-clip.X, -clip.Y); // draw in "client" coordinates
-            g.Transform = mat;
+            using (var buffer = new Bitmap(clip.Width, clip.Height))
+            using (var g = Graphics.FromImage(buffer))
+            using (var mat = new Matrix())
+            {
+                mat.Translate(-clip.X, -clip.Y); // draw in "client" coordinates
+                g.Transform = mat;
 
-            OnDraw(new PaintEventArgs(g, clip)); // draw content to the small temporary buffer.
-            e.Graphics.DrawImage(buffer, clip); // draw from our small, temporary buffer to the screen
+                OnDraw(new PaintEventArgs(g, clip)); // draw content to the small temporary buffer.
+                e.Graphics.DrawImage(buffer, clip); // draw from our small, temporary buffer to the screen
+            }
         }
 
         /// <summary>
@@ -358,6 +347,27 @@ namespace DotSpatial.Data.Forms
             _controlRectangle.X = _scrHorizontal.Value;
             Initialize();
             Invalidate();
+        }
+
+        /// <summary>
+        /// Updates a scroll bar and keeps its position within the current document bounds.
+        /// </summary>
+        /// <param name="scrollBar">The scroll bar to update.</param>
+        /// <param name="documentSize">The size of the document along the scroll axis.</param>
+        /// <param name="clientSize">The visible size along the scroll axis.</param>
+        /// <param name="position">The current document offset.</param>
+        /// <returns>The adjusted document offset.</returns>
+        private static int ResetScrollBar(ScrollBar scrollBar, int documentSize, int clientSize, int position)
+        {
+            bool canScroll = scrollBar.Enabled && clientSize > 0 && documentSize > clientSize;
+            int maximumOffset = canScroll ? documentSize - clientSize : 0;
+
+            // WinForms limits the scrollable range to Maximum - LargeChange + 1.
+            scrollBar.Maximum = Math.Max(0, documentSize - 1);
+            scrollBar.LargeChange = Math.Max(1, clientSize);
+            scrollBar.Value = Math.Max(0, Math.Min(position, maximumOffset));
+            scrollBar.Visible = canScroll;
+            return scrollBar.Value;
         }
 
         // Redraws the entire contents of the control, even if the clip rectangle is smaller.

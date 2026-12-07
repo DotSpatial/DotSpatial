@@ -28,13 +28,14 @@ namespace DotSpatial.Controls
         private readonly Icon _icoChecked;
         private readonly Icon _icoUnchecked;
         private readonly HashSet<ILegendItem> _selection;
-        private LegendBox _dragItem;
-        private LegendBox _dragTarget;
+        private ILayer _dragItem;
+        private IGroup _dropGroup;
+        private int _dropIndex;
+        private Point _dragStart;
         private IColorCategory _editCategory;
         private Pen _highlightBorderPen;
         private bool _ignoreHide;
         private bool _isDragging;
-        private bool _isMouseDown;
         private List<LegendBox> _legendBoxes; // for hit-testing
         private Rectangle _previousLine;
         private LegendBox _previousMouseDown;
@@ -211,11 +212,6 @@ namespace DotSpatial.Controls
         /// By default legend is used, but if the SetSelectable plugin gets loaded this is used instead of the legend.
         /// </summary>
         public bool UseLegendForSelection { get; set; } = true;
-
-        /// <summary>
-        /// Gets the bottom box in the legend.
-        /// </summary>
-        private LegendBox BottomBox => _legendBoxes[_legendBoxes.Count - 1];
 
         #endregion
 
@@ -552,16 +548,19 @@ namespace DotSpatial.Controls
         /// <param name="e">A MouseEventArgs.</param>
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            ClearDragState();
             HideEditBox(true);
-            if (_legendBoxes == null || _legendBoxes.Count == 0) return;
-            Point loc = new(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
-            foreach (LegendBox box in _legendBoxes)
+            if (_legendBoxes == null || _legendBoxes.Count == 0)
             {
-                if (box.Bounds.Contains(loc))
-                {
-                    ItemMouseEventArgs args = new(e, box);
-                    DoItemMouseDown(args);
-                }
+                return;
+            }
+
+            Point loc = new Point(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
+            LegendBox box = _legendBoxes.FirstOrDefault(b => b.Bounds.Contains(loc));
+            if (box != null)
+            {
+                ItemMouseEventArgs args = new ItemMouseEventArgs(e, box);
+                DoItemMouseDown(args);
             }
 
             base.OnMouseDown(e);
@@ -574,109 +573,43 @@ namespace DotSpatial.Controls
         /// <param name="e">A MouseEventArgs.</param>
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            if (_legendBoxes == null) return;
-            bool cursorHandled = false;
-            LegendBox currentBox = null;
-            Point loc = new(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
-            foreach (LegendBox box in _legendBoxes)
+            if (_legendBoxes == null)
             {
-                if (box.Bounds.Contains(loc))
-                {
-                    currentBox = box;
-                    ItemMouseEventArgs args = new(e, box);
-                    DoItemMouseMove(args);
-                }
+                return;
             }
 
-            if (_isMouseDown) _isDragging = true;
-
-            if (_isDragging)
+            Point loc = new Point(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
+            LegendBox currentBox = _legendBoxes.FirstOrDefault(b => b.Bounds.Contains(loc));
+            if (currentBox != null)
             {
-                _dragTarget = currentBox;
-                if (_dragTarget == null && ClientRectangle.Contains(e.Location))
-                {
-                    _dragTarget = BottomBox;
-                }
-
-                if (!_previousLine.IsEmpty) Invalidate(_previousLine);
-                _previousLine = Rectangle.Empty;
-
-                if (_dragTarget != null && _dragItem != null)
-                {
-                    int left = 0;
-                    LegendBox container = BoxFromItem(_dragTarget != _dragItem ? _dragTarget.Item.GetValidContainerFor(_dragItem.Item) : _dragItem.Item);
-
-                    bool indenting = false;
-
-                    if (container != null)
-                    {
-                        // if the mouse x is smaller than the right corner of the expand box, the user is trying to move the layer out of the current group into the parent group
-                        // so we indent the line based on the parent group
-                        if (loc.X < container.ExpandBox.Right)
-                        {
-                            var c = BoxFromItem(container.Item.GetParentItem());
-                            if (c != null) container = c;
-                            indenting = true;
-                        }
-
-                        left = (container.Indent + 1) * Indentation;
-                    }
-
-                    LegendBox boxOverLine;
-                    if (_dragTarget.Item.CanReceiveItem(_dragItem.Item))
-                    {
-                        boxOverLine = _dragTarget;
-                    }
-                    else if (_dragTarget.Item.LegendType == LegendType.Layer && _dragItem.Item.LegendType == LegendType.Layer)
-                    {
-                        if (_dragTarget.Item.IsExpanded)
-                        {
-                            // if layer is expanded then we look for the bottom member of the target item
-                            boxOverLine = BoxFromItem(_dragTarget.Item.BottomMember());
-                        }
-                        else
-                        {
-                            // if layer is collapsed then just use the target item
-                            boxOverLine = _dragTarget;
-                        }
-                    }
-                    else
-                    {
-                        boxOverLine = BoxFromItem(_dragTarget.Item.GetParentItem().BottomMember());
-                    }
-
-                    if (boxOverLine == null || boxOverLine.Item.IsChildOf(_dragItem.Item) || (boxOverLine.Item == _dragItem.Item && !indenting))
-                    {
-                        // items may not be moved onto themselves, so we show the forbidden cursor
-                        _dragTarget = null;
-                        Cursor = Cursors.No;
-                        cursorHandled = true;
-                    }
-                    else
-                    {
-                        // draw the line on the position the layer would be moved to
-                        _dragTarget = boxOverLine;
-                        _previousLine = new Rectangle(left, boxOverLine.Bounds.Bottom, Width - left, 4);
-                        Cursor = Cursors.Hand;
-                        cursorHandled = true;
-                        Invalidate(_previousLine);
-                    }
-                }
-                else
-                {
-                    _isMouseDown = false;
-                }
-
-                if (!cursorHandled)
-                {
-                    Cursor = Cursors.No;
-                    cursorHandled = true;
-                }
+                ItemMouseEventArgs args = new ItemMouseEventArgs(e, currentBox);
+                DoItemMouseMove(args);
             }
 
-            if (!cursorHandled)
+            if ((e.Button & MouseButtons.Left) == 0)
             {
-                Cursor = Cursors.Arrow;
+                ClearDragState();
+            }
+            else if (_dragItem != null)
+            {
+                // A click must not become a drag because of a tiny mouse movement.
+                Size dragSize = SystemInformation.DragSize;
+                var dragBounds = new Rectangle(_dragStart.X - (dragSize.Width / 2), _dragStart.Y - (dragSize.Height / 2), dragSize.Width, dragSize.Height);
+
+                if (!_isDragging && !dragBounds.Contains(e.Location))
+                {
+                    _isDragging = true;
+                    InitializeDropTarget();
+                }
+
+                if (_isDragging && ClientRectangle.Contains(e.Location))
+                {
+                    // Keep the last valid target when the mouse is over an invalid position.
+                    if (TryGetDropTarget(loc, currentBox, out IGroup group, out int index, out Rectangle line))
+                    {
+                        SetDropTarget(group, index, line);
+                    }
+                }
             }
 
             base.OnMouseMove(e);
@@ -688,79 +621,38 @@ namespace DotSpatial.Controls
         /// <param name="e">The event args.</param>
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            Point loc = new(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
-
-            // if it was neither dragged nor double clicked, the item will be renamed
-            if (!_wasDoubleClick && !_isDragging)
+            try
             {
-                foreach (LegendBox box in _legendBoxes)
+                // if the item was dragged it has to be moved to the new position
+                if (_isDragging)
                 {
-                    if (!box.Bounds.Contains(loc)) continue;
-                    ItemMouseEventArgs args = new(e, box);
-                    DoItemMouseUp(args);
-                }
-            }
-
-            // if the item was dragged it has to be moved to the new position
-            if (_isDragging)
-            {
-                if (_dragItem != null && _dragTarget != null)
-                {
-                    ILegendItem potentialParent = null;
-                    if (_dragTarget.Item != _dragItem.Item)
+                    // Use the exact target represented by the insertion line.
+                    if (e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location) &&
+                        _dragItem != null && _dropGroup != null)
                     {
-                        potentialParent = _dragTarget.Item.GetValidContainerFor(_dragItem.Item);
-                    }
-
-                    if (potentialParent != null)
-                    {
-                        // update the parent, if the user is trying to move the item up the tree
-                        var container = BoxFromItem(potentialParent);
-                        if (loc.X < container.ExpandBox.Right)
+                        if (MoveLayer(_dragItem, _dropGroup, _dropIndex))
                         {
-                            potentialParent = container.Item.GetParentItem();
-                        }
-                        if (_dragItem.Item is ILayer lyr && potentialParent is IGroup grp)
-                        {
-                            // when original location is inside group, remove layer from the group.
-                            IGroup grp1 = _dragItem.Item.GetParentItem() as IGroup;
-
-                            int newIndex = potentialParent.InsertIndex(_dragTarget.Item) - 1;
-                            var oldIndex = grp1?.IndexOf(lyr);
-
-                            // only move the layer if the user doesn't move it to the same position as before
-                            if (grp1 != grp || oldIndex != newIndex)
-                            {
-                                potentialParent.ParentMapFrame().SuspendEvents();
-                                lyr.LockDispose();
-                                grp1?.Remove(lyr);
-
-                                var index = potentialParent.InsertIndex(_dragTarget.Item);
-
-                                if (index == -1) index = 0;
-                                grp.Insert(index, lyr);
-
-                                // when the target is a group, assign the parent item.
-                                lyr.SetParentItem(grp);
-                                lyr.UnlockDispose();
-
-                                potentialParent.ParentMapFrame().ResumeEvents();
-                                OnOrderChanged();
-                                potentialParent.ParentMapFrame().Invalidate();
-                            }
+                            OnOrderChanged();
                         }
                     }
                 }
-
-                Cursor = Cursors.Arrow;
-                _isDragging = false;
-                Invalidate();
+                else if (!_wasDoubleClick && _legendBoxes != null) // if it was neither dragged nor double clicked, process the click on the item
+                {
+                    Point loc = new Point(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
+                    LegendBox box = _legendBoxes.FirstOrDefault(b => b.Bounds.Contains(loc));
+                    if (box != null)
+                    {
+                        ItemMouseEventArgs args = new ItemMouseEventArgs(e, box);
+                        DoItemMouseUp(args);
+                    }
+                }
             }
-
-            _isMouseDown = false;
-            _wasDoubleClick = false;
-
-            base.OnMouseUp(e);
+            finally
+            {
+                ClearDragState();
+                _wasDoubleClick = false;
+                base.OnMouseUp(e);
+            }
         }
 
         /// <summary>
@@ -795,6 +687,17 @@ namespace DotSpatial.Controls
             {
                 AddMenuItem(m.DropDownItems, child);
             }
+        }
+
+        /// <summary>
+        /// Gets the child items in legend display order, reversing the collection order for groups.
+        /// </summary>
+        /// <param name="item">The parent legend item.</param>
+        /// <returns>The child items in display order.</returns>
+        private static IEnumerable<ILegendItem> GetLegendChildren(ILegendItem item)
+        {
+            var children = item.LegendItems ?? Enumerable.Empty<ILegendItem>();
+            return item is IGroup ? children.Reverse() : children;
         }
 
         /// <summary>
@@ -881,18 +784,115 @@ namespace DotSpatial.Controls
         }
 
         /// <summary>
-        /// Given a legend item, it searches the list of LegendBoxes until it finds it.
+        /// Clears the current drag state and removes the insertion line.
         /// </summary>
-        /// <param name="item">LegendItem to find.</param>
-        /// <returns>LegendBox belonging to the item.</returns>
-        private LegendBox BoxFromItem(ILegendItem item)
+        private void ClearDragState()
         {
-            return _legendBoxes.FirstOrDefault(box => box.Item == item);
+            if (!_previousLine.IsEmpty)
+            {
+                Invalidate(_previousLine);
+            }
+
+            _previousLine = Rectangle.Empty;
+            _dragItem = null;
+            _dropGroup = null;
+            _dropIndex = -1;
+            _isDragging = false;
         }
 
+        /// <summary>
+        /// Sets the original layer position as the initial drop target.
+        /// </summary>
+        private void InitializeDropTarget()
+        {
+            if (!(_dragItem.GetParentItem() is IGroup group))
+            {
+                return;
+            }
+
+            int index = group.IndexOf(_dragItem);
+            if (!IsValidDropTarget(_dragItem, group, index))
+            {
+                return;
+            }
+
+            LegendBox box = _legendBoxes.FirstOrDefault(b => ReferenceEquals(b.Item, _dragItem));
+            if (box == null)
+            {
+                return;
+            }
+
+            Rectangle line = GetDropLine(box.Bounds.Top, box.Indent);
+            if (!line.IsEmpty)
+            {
+                SetDropTarget(group, index + 1, line);
+            }
+        }
+
+        /// <summary>
+        /// Updates the drop target and redraws the insertion line only if its position changes.
+        /// </summary>
+        /// <param name="group">The target group.</param>
+        /// <param name="index">The insertion index before removing the dragged layer.</param>
+        /// <param name="line">The insertion line in client coordinates.</param>
+        private void SetDropTarget(IGroup group, int index, Rectangle line)
+        {
+            _dropGroup = group;
+            _dropIndex = index;
+
+            if (_previousLine == line)
+            {
+                return;
+            }
+
+            if (!_previousLine.IsEmpty)
+            {
+                Invalidate(_previousLine);
+            }
+
+            // draw the line on the position the layer would be moved to
+            _previousLine = line;
+            Invalidate(_previousLine);
+        }
+
+        /// <summary>
+        /// Prepares a drag operation by storing the movable layer and the initial mouse position.
+        /// </summary>
+        /// <param name="e">The item mouse event args.</param>
+        private void BeginDrag(ItemMouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            if (!(e.ItemBox.Item is ILayer lyr))
+            {
+                // this is a category, it may be renamed but not moved
+                return;
+            }
+
+            if (RootNodes.Contains(lyr))
+            {
+                // this is a root node, it may not be renamed or moved
+                return;
+            }
+
+            // this is a layer, it may be moved and renamed
+            if (lyr.GetParentItem() is IGroup)
+            {
+                _dragItem = lyr;
+                _dragStart = e.Location;
+            }
+        }
+
+        /// <summary>
+        /// Handles expansion, selection and preparation of layer dragging when a legend item is clicked.
+        /// </summary>
+        /// <param name="e">The item mouse event args.</param>
         private void DoItemMouseDown(ItemMouseEventArgs e)
         {
-            Point loc = new(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
+            Point loc = new Point(e.X + ControlRectangle.X, e.Location.Y + ControlRectangle.Top);
 
             // Toggle expansion
             if (e.ItemBox.ExpandBox.Contains(loc))
@@ -904,10 +904,16 @@ namespace DotSpatial.Controls
                 return;
             }
 
+            // Checkboxes must not start a drag or rename operation.
+            if (e.ItemBox.CheckBox.Contains(loc))
+            {
+                return;
+            }
+
             // if the item was already selected
             if (e.ItemBox.Item.IsSelected)
             {
-                // and the left mouse button is clicked while the shift key is held, we deselect the item
+                // and the left mouse button is clicked while the control key is held, we deselect the item
                 if (ModifierKeys == Keys.Control && e.Button == MouseButtons.Left)
                 {
                     e.ItemBox.Item.IsSelected = false;
@@ -917,34 +923,16 @@ namespace DotSpatial.Controls
                 // Start dragging
                 if (e.Button == MouseButtons.Left)
                 {
-                    var box = e.ItemBox;
-
                     // otherwise we prepare to edit in textbox
                     if (_previousMouseDown == null)
                     {
                         ClearSelection();
 
-                        box = _legendBoxes.Find(_ => _.Item == e.ItemBox.Item);
-                        box.Item.IsSelected = true;
-                        _previousMouseDown = box;
+                        e.ItemBox.Item.IsSelected = true;
+                        _previousMouseDown = e.ItemBox;
                     }
 
-                    _isMouseDown = true;
-                    ILegendItem li = box.Item;
-                    if (li is not ILayer lyr)
-                    {
-                        // this is a category, it may be renamed but not moved
-                    }
-                    else if (RootNodes.Contains(lyr))
-                    {
-                        // this is a root node, it may not be renamed or moved
-                        _isMouseDown = false;
-                    }
-                    else
-                    {
-                        // this is a layer, it may be moved and renamed
-                        _dragItem = BoxFromItem(lyr);
-                    }
+                    BeginDrag(e);
                 }
             }
             else
@@ -958,13 +946,366 @@ namespace DotSpatial.Controls
                     }
 
                     e.ItemBox.Item.IsSelected = true;
+                    _previousMouseDown = null;
 
                     if (UseLegendForSelection)
                     {
                         UpdateSelectionEnabled(RootNodes.OfType<IMapFrame>().AsEnumerable());
                     }
+
+                    // Selecting and dragging a layer can be done in a single mouse gesture.
+                    if (ModifierKeys != Keys.Control)
+                    {
+                        BeginDrag(e);
+                    }
                 }
             }
+        }
+
+        /// <summary>
+        /// Determines a valid layer insertion position from the mouse location and the legend item under the cursor.
+        /// </summary>
+        /// <param name="loc">The mouse position in document coordinates.</param>
+        /// <param name="box">The legend box under the mouse, or null if no box was hit.</param>
+        /// <param name="group">The target group.</param>
+        /// <param name="index">The insertion index before removing the dragged layer.</param>
+        /// <param name="line">The insertion line in client coordinates.</param>
+        /// <returns>True if a valid drop target was found; otherwise, false.</returns>
+        private bool TryGetDropTarget(Point loc, LegendBox box, out IGroup group, out int index, out Rectangle line)
+        {
+            group = null;
+            index = -1;
+            line = Rectangle.Empty;
+
+            // There can be empty space below the last legend item, or below a tall symbol.
+            bool after = false;
+            if (box == null)
+            {
+                box = _legendBoxes.LastOrDefault(b => b.Bounds.Top <= loc.Y);
+                if (box == null)
+                {
+                    return false;
+                }
+
+                after = true;
+            }
+
+            // The target must be a group, and the item must be a layer.
+            // Categories are not layers. Treat them as part of their owning layer.
+            ILegendItem item = box.Item;
+            int top = box.Bounds.Top;
+            int indent = box.Indent;
+            while (!(item is ILayer) && item.GetParentItem() != null)
+            {
+                ILegendItem parent = item.GetParentItem();
+                top = GetParentTop(parent, item, top);
+                item = parent;
+                indent--;
+            }
+
+            if (!(item is ILayer anchor))
+            {
+                return false;
+            }
+
+            int rowHeight = GetLegendRowHeight(anchor);
+
+            if (anchor is IGroup)
+            {
+                after = after || loc.Y >= top + (rowHeight / 2);
+            }
+            else
+            {
+                // Treat the expanded layer and its categories as one block.
+                // Choose the closest boundary, preferring a boundary within the visible area.
+                int bottom = top + GetVisibleHeight(anchor);
+                after = loc.Y - top >= bottom - loc.Y;
+                bool topVisible = top >= ControlRectangle.Top && top <= ControlRectangle.Bottom;
+                bool bottomVisible = bottom >= ControlRectangle.Top && bottom <= ControlRectangle.Bottom;
+                if (topVisible != bottomVisible)
+                {
+                    after = bottomVisible;
+                }
+            }
+
+            int lineY;
+            int lineIndent;
+            IGroup targetGroup;
+            int targetIndex;
+
+            // The root is not movable. Its header represents the top of its layer collection.
+            // On group headers the lower half, indented to the right, means "into the group".
+            if (anchor is IGroup container && (RootNodes.Contains(anchor) || (ReferenceEquals(box.Item, anchor) && after && loc.X >= (indent + 1) * Indentation && loc.Y < top + rowHeight)))
+            {
+                targetGroup = container;
+                targetIndex = container.Count;
+                lineY = top + rowHeight;
+                lineIndent = indent + 1;
+            }
+            else
+            {
+                // Moving left at the bottom of an item allows a drop below an enclosing group,
+                // rather than unintentionally inserting the layer into that group.
+                while (after && loc.X < indent * Indentation && anchor.GetParentItem() is IGroup parentGroup && !RootNodes.Contains(parentGroup))
+                {
+                    top = GetParentTop(parentGroup, anchor, top);
+                    anchor = parentGroup;
+                    indent--;
+                }
+
+                targetGroup = anchor.GetParentItem() as IGroup;
+                if (targetGroup == null)
+                {
+                    return false;
+                }
+
+                int anchorIndex = targetGroup.IndexOf(anchor);
+                if (anchorIndex < 0)
+                {
+                    return false;
+                }
+
+                // The legend displays the collection in reverse drawing order.
+                targetIndex = after ? anchorIndex : anchorIndex + 1;
+                lineY = after ? top + GetVisibleHeight(anchor) : top;
+                lineIndent = indent;
+            }
+
+            if (!IsValidDropTarget(_dragItem, targetGroup, targetIndex))
+            {
+                return false;
+            }
+
+            line = GetDropLine(lineY, lineIndent);
+            if (line.IsEmpty)
+            {
+                return false;
+            }
+
+            group = targetGroup;
+            index = targetIndex;
+            return true;
+        }
+
+        /// <summary>
+        /// Calculates the visible insertion line for a position in the legend.
+        /// </summary>
+        /// <param name="lineY">The vertical position in document coordinates.</param>
+        /// <param name="lineIndent">The indentation level of the target layer.</param>
+        /// <returns>The insertion line in client coordinates.</returns>
+        private Rectangle GetDropLine(int lineY, int lineIndent)
+        {
+            // The legend boxes use document coordinates; the insertion line is drawn in client coordinates.
+            if (ClientRectangle.Width == 0 || ClientRectangle.Height == 0)
+            {
+                return Rectangle.Empty;
+            }
+
+            // Keep the insertion line visible at the edge if the target boundary is outside the viewport.
+            int y = Math.Max(0, Math.Min(lineY - ControlRectangle.Y, ClientRectangle.Height - 1));
+            int left = Math.Max(0, (lineIndent * Indentation) - ControlRectangle.X);
+            left = Math.Min(left, Math.Max(0, ClientRectangle.Width - Indentation));
+            return new Rectangle(left, y - 2, ClientRectangle.Width - left, 4);
+        }
+
+        /// <summary>
+        /// Checks whether the layer can be inserted into the specified group at the given index.
+        /// </summary>
+        /// <param name="layer">The layer being dragged.</param>
+        /// <param name="group">The target group.</param>
+        /// <param name="index">The insertion index before removing the dragged layer.</param>
+        /// <returns>True if the drop target is valid; otherwise, false.</returns>
+        private bool IsValidDropTarget(ILayer layer, IGroup group, int index)
+        {
+            if (layer == null || group == null || group.IsReadOnly || ReferenceEquals(layer, group) || group.IsChildOf(layer) || !group.CanReceiveItem(layer) || index < 0 || index > group.Count)
+            {
+                return false;
+            }
+
+            if (!(layer.GetParentItem() is IGroup source) || source.IsReadOnly || source.ParentMapFrame() == null || group.ParentMapFrame() == null)
+            {
+                return false;
+            }
+
+            // Map groups only accept map layers.
+            if (group is IMapGroup && !(layer is IMapLayer))
+            {
+                return false;
+            }
+
+            int oldIndex = source.IndexOf(layer);
+            if (oldIndex < 0)
+            {
+                return false;
+            }
+
+            // The original position is also a valid drop target.
+            return ReferenceEquals(source, group) || group.IndexOf(layer) < 0;
+        }
+
+        /// <summary>
+        /// Calculates the height of a single legend row, including additional space for tall symbols.
+        /// </summary>
+        /// <param name="item">The legend item.</param>
+        /// <returns>The row height in pixels.</returns>
+        private int GetLegendRowHeight(ILegendItem item)
+        {
+            int height = ItemHeight;
+            if (item.LegendSymbolMode == SymbolMode.Symbol)
+            {
+                int symbolHeight = item.GetLegendSymbolSize().Height;
+                if (symbolHeight > height)
+                {
+                    height = symbolHeight + 6;
+                }
+            }
+
+            return height;
+        }
+
+        /// <summary>
+        /// Calculates the total height of a legend item and its visible descendants when expanded.
+        /// </summary>
+        /// <param name="item">The legend item.</param>
+        /// <returns>The visible height in pixels.</returns>
+        private int GetVisibleHeight(ILegendItem item)
+        {
+            if (!item.LegendItemVisible)
+            {
+                return 0;
+            }
+
+            int height = GetLegendRowHeight(item);
+            if (item.IsExpanded)
+            {
+                foreach (ILegendItem child in GetLegendChildren(item))
+                {
+                    height += GetVisibleHeight(child);
+                }
+            }
+
+            return height;
+        }
+
+        /// <summary>
+        /// Calculates the top position of a parent item from the position of one of its children.
+        /// </summary>
+        /// <param name="parent">The parent legend item.</param>
+        /// <param name="child">The child legend item.</param>
+        /// <param name="childTop">The top position of the child in document coordinates.</param>
+        /// <returns>The top position of the parent in document coordinates.</returns>
+        private int GetParentTop(ILegendItem parent, ILegendItem child, int childTop)
+        {
+            // The parent may be above the visible part of the legend and have no LegendBox.
+            // Calculate its position from the actual visible rows instead.
+            int top = childTop - GetLegendRowHeight(parent);
+            foreach (ILegendItem sibling in GetLegendChildren(parent))
+            {
+                if (ReferenceEquals(sibling, child))
+                {
+                    break;
+                }
+
+                top -= GetVisibleHeight(sibling);
+            }
+
+            return top;
+        }
+
+        /// <summary>
+        /// Moves a layer to a valid insertion position while suspending the affected map frame events.
+        /// </summary>
+        /// <param name="layer">The layer to move.</param>
+        /// <param name="target">The target group.</param>
+        /// <param name="index">The insertion index before removing the layer.</param>
+        /// <returns>True if the layer was moved; otherwise, false.</returns>
+        private bool MoveLayer(ILayer layer, IGroup target, int index)
+        {
+            // Revalidate the stored target in case the layer collection changed during the drag.
+            if (!IsValidDropTarget(layer, target, index))
+            {
+                return false;
+            }
+
+            IGroup source = (IGroup)layer.GetParentItem();
+            int oldIndex = source.IndexOf(layer);
+            bool sameGroup = ReferenceEquals(source, target);
+            if (sameGroup && index > oldIndex)
+            {
+                index--;
+            }
+
+            // only move the layer if the user doesn't move it to the same position as before
+            if (sameGroup && oldIndex == index)
+            {
+                return false;
+            }
+
+            IFrame sourceFrame = source.ParentMapFrame();
+            IFrame targetFrame = target.ParentMapFrame();
+            bool sameFrame = ReferenceEquals(sourceFrame, targetFrame);
+
+            sourceFrame.SuspendEvents();
+            try
+            {
+                if (!sameFrame)
+                {
+                    targetFrame.SuspendEvents();
+                }
+
+                try
+                {
+                    // Moving inside a map group does not require removing and re-adding the layer.
+                    if (sameGroup && source is IMapGroup mapGroup && layer is IMapLayer mapLayer)
+                    {
+                        mapGroup.Layers.Move(mapLayer, index);
+                    }
+                    else
+                    {
+                        layer.LockDispose();
+                        try
+                        {
+                            // when changing groups, remove the layer from the original group
+                            if (!source.Remove(layer))
+                            {
+                                return false;
+                            }
+
+                            target.Insert(index, layer);
+
+                            // when the target is a group, assign the parent item.
+                            layer.SetParentItem(target);
+                        }
+                        catch
+                        {
+                            if (target.IndexOf(layer) < 0 && source.IndexOf(layer) < 0)
+                            {
+                                source.Insert(oldIndex, layer);
+                                layer.SetParentItem(source);
+                            }
+
+                            throw;
+                        }
+                        finally
+                        {
+                            layer.UnlockDispose();
+                        }
+                    }
+                }
+                finally
+                {
+                    if (!sameFrame)
+                    {
+                        targetFrame.ResumeEvents();
+                    }
+                }
+            }
+            finally
+            {
+                sourceFrame.ResumeEvents();
+            }
+
+            return true;
         }
 
         private void DoItemMouseMove(ItemMouseEventArgs e)
@@ -998,7 +1339,7 @@ namespace DotSpatial.Controls
                 {
                     if (e.ItemBox.Item == _previousMouseDown?.Item)
                     {
-                        if (!e.ItemBox.Item.LegendTextReadOnly)
+                        if (!e.ItemBox.Item.LegendTextReadOnly && !RootNodes.Contains(e.ItemBox.Item))
                         {
                             // Edit via text box
                             _editBox.Left = e.ItemBox.Textbox.Left;
