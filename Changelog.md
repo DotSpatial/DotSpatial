@@ -22,6 +22,8 @@ All notable changes to this project will be documented in this file.
 - Taudem set stream shape prj file (#1501)
 - Selection issue if LabelLayer is present and EditMode=true (#1519)
 - AngularUnit.ParseEsriString fails to parse in Thai culture (#1569)
+- Fixed layer drag-and-drop in the legend, including collapsed layers, nested groups and insertion positions (#1299, #1574)
+- Fixed legend scroll positions and redraw behavior when the document shrinks (#1574)
 
 ## V4.0
 
