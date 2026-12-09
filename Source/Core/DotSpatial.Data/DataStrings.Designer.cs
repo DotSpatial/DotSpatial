@@ -455,5 +455,122 @@ namespace DotSpatial.Data {
                 return ResourceManager.GetString("WritingValues_S", resourceCulture);
             }
         }
+        /// <summary>
+        ///   Looks up the localized DbfUnexpectedEndOfRecords message.
+        /// </summary>
+        internal static string DbfUnexpectedEndOfRecords {
+            get {
+                return ResourceManager.GetString("DbfUnexpectedEndOfRecords", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfInvalidFieldLength message.
+        /// </summary>
+        internal static string DbfInvalidFieldLength {
+            get {
+                return ResourceManager.GetString("DbfInvalidFieldLength", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfInvalidRecordLength message.
+        /// </summary>
+        internal static string DbfInvalidRecordLength {
+            get {
+                return ResourceManager.GetString("DbfInvalidRecordLength", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfUnexpectedEndOfRecord message.
+        /// </summary>
+        internal static string DbfUnexpectedEndOfRecord {
+            get {
+                return ResourceManager.GetString("DbfUnexpectedEndOfRecord", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfUnsupportedType message.
+        /// </summary>
+        internal static string DbfUnsupportedType {
+            get {
+                return ResourceManager.GetString("DbfUnsupportedType", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfFileNotFound message.
+        /// </summary>
+        internal static string DbfFileNotFound {
+            get {
+                return ResourceManager.GetString("DbfFileNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfInvalidFieldRange message.
+        /// </summary>
+        internal static string DbfInvalidFieldRange {
+            get {
+                return ResourceManager.GetString("DbfInvalidFieldRange", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ShapefileRecordLengthMismatch message.
+        /// </summary>
+        internal static string ShapefileRecordLengthMismatch {
+            get {
+                return ResourceManager.GetString("ShapefileRecordLengthMismatch", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ShapefileUnsupportedType message.
+        /// </summary>
+        internal static string ShapefileUnsupportedType {
+            get {
+                return ResourceManager.GetString("ShapefileUnsupportedType", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfInvalidRecordCount message.
+        /// </summary>
+        internal static string DbfInvalidRecordCount {
+            get {
+                return ResourceManager.GetString("DbfInvalidRecordCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfInvalidHeaderLength message.
+        /// </summary>
+        internal static string DbfInvalidHeaderLength {
+            get {
+                return ResourceManager.GetString("DbfInvalidHeaderLength", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized DbfRecordCountExceedsFile message.
+        /// </summary>
+        internal static string DbfRecordCountExceedsFile {
+            get {
+                return ResourceManager.GetString("DbfRecordCountExceedsFile", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized FileNameRequired message.
+        /// </summary>
+        internal static string FileNameRequired {
+            get {
+                return ResourceManager.GetString("FileNameRequired", resourceCulture);
+            }
+        }
+
     }
 }

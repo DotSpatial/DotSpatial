@@ -163,6 +163,11 @@ namespace DotSpatial.Serialization
                 constructorArgs = GetConstructorArgs(element, out constructorMethod);
             }
 
+            if (constructorArgs.Any(arg => arg == null))
+            {
+                return null;
+            }
+
             Type[] types = constructorArgs.Select(arg => arg.GetType()).ToArray();
 
             // create the instance via static method, if an argument contained a name of a static method that should be used for the instance construction
