@@ -90,18 +90,62 @@ namespace DotSpatial.Data.Forms
         /// <returns>An enumerable of all the files that were opened.</returns>
         public static IEnumerable<IDataSet> OpenFiles(this IDataManager self)
         {
-            using var ofd = new OpenFileDialog { Multiselect = true, Filter = self.DialogReadFilter };
-            if (ofd.ShowDialog() != DialogResult.OK) yield break;
-
-            var filterparts = ofd.Filter.Split('|');
-            var pos = (ofd.FilterIndex - 1) * 2;
-            int index = filterparts[pos].IndexOf(" - ", StringComparison.Ordinal);
-            var filterName = index > 0 ? filterparts[pos].Remove(index) : string.Empty; // provider entries contain a -, entries without - aren't specific providers but lists that contain endings more than one provider can open
-
-            foreach (var name in ofd.FileNames)
+            List<string> errors = new List<string>();
+            foreach (IDataSet dataSet in self.OpenFiles(errors))
             {
-                var ds = self.OpenFile(name, self.LoadInRam, self.ProgressHandler, filterName);
-                if (ds != null) yield return ds;
+                yield return dataSet;
+            }
+
+            ScrollableQuest.ShowLoadErrors(errors);
+        }
+
+        /// <summary>
+        /// Opens selected files and collects errors without interrupting the remaining files.
+        /// </summary>
+        /// <param name="self">The data manager.</param>
+        /// <param name="errors">The collection of loading errors.</param>
+        /// <returns>The datasets that were opened successfully.</returns>
+        public static IEnumerable<IDataSet> OpenFiles(this IDataManager self, ICollection<string> errors)
+        {
+            if (errors == null)
+            {
+                throw new ArgumentNullException(nameof(errors));
+            }
+
+            using (OpenFileDialog ofd = new OpenFileDialog { Multiselect = true, Filter = self.DialogReadFilter })
+            {
+                if (ofd.ShowDialog() != DialogResult.OK)
+                {
+                    yield break;
+                }
+
+                string[] filterparts = ofd.Filter.Split('|');
+                int pos = (ofd.FilterIndex - 1) * 2;
+                int index = filterparts[pos].IndexOf(" - ", StringComparison.Ordinal);
+                string filterName = index > 0 ? filterparts[pos].Remove(index) : string.Empty; // provider entries contain a -, entries without - aren't specific providers but lists that contain endings more than one provider can open
+
+                foreach (string name in ofd.FileNames)
+                {
+                    IDataSet ds;
+                    try
+                    {
+                        ds = self.OpenFile(name, self.LoadInRam, self.ProgressHandler, filterName);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(GetLoadErrorMessage(name, ex));
+                        continue;
+                    }
+
+                    if (ds != null)
+                    {
+                        yield return ds;
+                    }
+                    else
+                    {
+                        errors.Add(string.Format(DataFormsMessageStrings.ScrollableQuest_NoData, name));
+                    }
+                }
             }
         }
 
@@ -132,6 +176,53 @@ namespace DotSpatial.Data.Forms
                 var ds = self.OpenRaster(name, self.LoadInRam, self.ProgressHandler);
                 if (ds != null) yield return ds;
             }
+        }
+        /// <summary>
+        /// Returns a complete loading error, adding the selected file only if the exception
+        /// does not already identify that file or its associated shapefile components.
+        /// </summary>
+        /// <param name="fileName">The selected file.</param>
+        /// <param name="exception">The exception raised while loading the file.</param>
+        /// <returns>A message suitable for displaying independently.</returns>
+        public static string GetLoadErrorMessage(string fileName, Exception exception)
+        {
+            string message = exception.Message;
+            if (string.IsNullOrEmpty(fileName))
+            {
+                return message;
+            }
+
+            if (message.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return message;
+            }
+
+            // A shapefile reader may identify the DBF or SHX instead of the selected SHP.
+            string extension = System.IO.Path.GetExtension(fileName);
+            if (string.Equals(extension, ".shp", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".dbf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".shx", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (string component in new[] { ".shp", ".dbf", ".shx" })
+                {
+                    if (message.IndexOf(System.IO.Path.ChangeExtension(fileName, component), StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return message;
+                    }
+                }
+            }
+
+            return string.Format(DataFormsMessageStrings.ScrollableQuest_LoadErrorFormat, fileName, message);
+        }
+
+        /// <summary>
+        /// Returns a localized message when a dataset cannot be converted into a map layer.
+        /// </summary>
+        /// <param name="fileName">The file associated with the dataset.</param>
+        /// <returns>The error message.</returns>
+        public static string GetLayerCreationErrorMessage(string fileName)
+        {
+            return string.Format(DataFormsMessageStrings.ScrollableQuest_NoLayer, fileName);
         }
     }
 }

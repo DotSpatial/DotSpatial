@@ -648,32 +648,29 @@ namespace DotSpatial.Controls
         /// <returns>Layers that were added.</returns>
         public virtual List<IMapLayer> AddLayers()
         {
-            var results = new List<IMapLayer>();
-            foreach (var set in DataManager.DefaultDataManager.OpenFiles())
+            List<IMapLayer> results = new List<IMapLayer>();
+            List<string> errors = new List<string>();
+            foreach (IDataSet set in DataManager.DefaultDataManager.OpenFiles(errors))
             {
-                if (set is IFeatureSet fs)
+                try
                 {
-                    results.Add(Layers.Add(fs));
-                    continue;
+                    IMapLayer layer = Layers.Add(set);
+                    if (layer != null)
+                    {
+                        results.Add(layer);
+                    }
+                    else
+                    {
+                        errors.Add(DataManagerExt.GetLayerCreationErrorMessage(set.Filename));
+                    }
                 }
-
-                if (set is IImageData id)
+                catch (Exception ex)
                 {
-                    results.Add(Layers.Add(id));
-                    continue;
-                }
-
-                if (set is IRaster r)
-                {
-                    results.Add(Layers.Add(r));
-                }
-
-                if (set is ISelfLoadSet ss)
-                {
-                    results.Add(Layers.Add(ss));
+                    errors.Add(DataManagerExt.GetLoadErrorMessage(set.Filename, ex));
                 }
             }
 
+            ScrollableQuest.ShowLoadErrors(errors, this);
             return results;
         }
 

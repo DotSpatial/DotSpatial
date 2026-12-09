@@ -104,5 +104,86 @@ namespace DotSpatial.Data.Forms {
                 return ResourceManager.GetString("ParseFailed_S", resourceCulture);
             }
         }
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_Yes message.
+        /// </summary>
+        internal static string ScrollableQuest_Yes {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_Yes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_No message.
+        /// </summary>
+        internal static string ScrollableQuest_No {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_No", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_Cancel message.
+        /// </summary>
+        internal static string ScrollableQuest_Cancel {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_Cancel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_OK message.
+        /// </summary>
+        internal static string ScrollableQuest_OK {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_OK", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_LoadErrors message.
+        /// </summary>
+        internal static string ScrollableQuest_LoadErrors {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_LoadErrors", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_LoadErrorsHeading message.
+        /// </summary>
+        internal static string ScrollableQuest_LoadErrorsHeading {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_LoadErrorsHeading", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_NoData message.
+        /// </summary>
+        internal static string ScrollableQuest_NoData {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_NoData", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_NoLayer message.
+        /// </summary>
+        internal static string ScrollableQuest_NoLayer {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_NoLayer", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up the localized ScrollableQuest_LoadErrorFormat message.
+        /// </summary>
+        internal static string ScrollableQuest_LoadErrorFormat {
+            get {
+                return ResourceManager.GetString("ScrollableQuest_LoadErrorFormat", resourceCulture);
+            }
+        }
+
     }
 }
