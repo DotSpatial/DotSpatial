@@ -250,4 +250,43 @@
   <data name="ShapeType0NotSupported" xml:space="preserve">
     <value>The shape type {0} is not supported.</value>
   </data>
+  <data name="DbfUnexpectedEndOfRecords" xml:space="preserve">
+    <value>The file '{0}' ends before all DBF records could be read.</value>
+  </data>
+  <data name="DbfInvalidFieldLength" xml:space="preserve">
+    <value>The file '{0}' contains incorrect information about the columns in the attribute table. The attribute data cannot be read.</value>
+  </data>
+  <data name="DbfInvalidRecordLength" xml:space="preserve">
+    <value>The rows in the attribute table of file '{0}' have an invalid length.</value>
+  </data>
+  <data name="DbfUnexpectedEndOfRecord" xml:space="preserve">
+    <value>A record in the DBF file '{0}' is incomplete.</value>
+  </data>
+  <data name="DbfUnsupportedType" xml:space="preserve">
+    <value>The DBF file '{0}' uses an unsupported file type ({1}).</value>
+  </data>
+  <data name="DbfFileNotFound" xml:space="preserve">
+    <value>The associated DBF file '{0}' is missing.</value>
+  </data>
+  <data name="DbfInvalidFieldRange" xml:space="preserve">
+    <value>The attribute data for field '{0}' in record {1} of file '{2}' is incomplete or corrupted.</value>
+  </data>
+  <data name="ShapefileRecordLengthMismatch" xml:space="preserve">
+    <value>The length of record {1} in shapefile '{0}' does not match the associated SHX index.</value>
+  </data>
+  <data name="ShapefileUnsupportedType" xml:space="preserve">
+    <value>The shapefile '{0}' uses an unsupported geometry type ({1}).</value>
+  </data>
+  <data name="DbfInvalidRecordCount" xml:space="preserve">
+    <value>The file '{0}' contains incorrect information about the number of rows in the attribute table. The attribute data cannot be read.</value>
+  </data>
+  <data name="DbfInvalidHeaderLength" xml:space="preserve">
+    <value>The structure of the file '{0}' is damaged. The attribute table cannot be read.</value>
+  </data>
+  <data name="DbfRecordCountExceedsFile" xml:space="preserve">
+    <value>The file '{0}' contains less attribute data than expected. It may be incomplete or damaged.</value>
+  </data>
+  <data name="FileNameRequired" xml:space="preserve">
+    <value>A file name must be specified.</value>
+  </data>
 </root>

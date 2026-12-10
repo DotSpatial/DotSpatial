@@ -212,7 +212,10 @@ namespace DotSpatial.Data
                         StartIndex = totalPointsCount,
                         NumParts = 1
                     };
-                    Debug.Assert(shape.RecordNumber == shp + 1, "shape.RecordNumber == shp + 1");
+                    if (shape.ContentLength != shapeHeaders[shp].ContentLength)
+                    {
+                        throw new InvalidDataException(string.Format(DataStrings.ShapefileRecordLengthMismatch, fileName, shp + 1));
+                    }
 
                     if (shape.ShapeType != ShapeType.NullShape)
                     {

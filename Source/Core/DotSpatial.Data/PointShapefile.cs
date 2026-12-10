@@ -190,8 +190,10 @@ namespace DotSpatial.Data
                         ShapeType = (ShapeType)reader.ReadInt32()
                     };
 
-                    Debug.Assert(shape.RecordNumber == shp + 1, "The record number should equal " + shp + 1);
-                    Debug.Assert(shape.ContentLength == shapeHeaders[shp].ContentLength, "The shapes content length should equals the shapeHeaders content length.");
+                    if (shape.ContentLength != shapeHeaders[shp].ContentLength)
+                    {
+                        throw new InvalidDataException(string.Format(DataStrings.ShapefileRecordLengthMismatch, fileName, shp + 1));
+                    }
 
                     if (shape.ShapeType == ShapeType.NullShape)
                     {

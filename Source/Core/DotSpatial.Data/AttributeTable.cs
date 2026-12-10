@@ -553,65 +553,80 @@ namespace DotSpatial.Data
         {
             if (string.IsNullOrEmpty(fileName))
             {
-                throw new ArgumentNullException(fileName);
+                throw new ArgumentException(DataStrings.FileNameRequired, nameof(fileName));
             }
 
             Filename = Path.ChangeExtension(fileName, ".dbf");
-
             if (!File.Exists(_fileName))
             {
-                throw new FileNotFoundException(string.Format("Could not find file '{0}'.", _fileName));
+                throw new FileNotFoundException(string.Format(DataStrings.DbfFileNotFound, _fileName), _fileName);
             }
 
             AttributesPopulated = false; // we had a file, but have not read the dbf content into memory yet.
             _dataTable = new DataTable();
+            DeletedRows = new List<int>();
+            _hasDeletedRecords = false;
+            _loaded = false;
+            _offsets = null;
 
-            using BinaryReader myReader = GetBinaryReader();
-            ReadTableHeader(myReader); // based on the header, set up the fields information etc.
-
-            // If the deleted rows were passed in, we don't need to look for them
-            if (deletedRows != null)
+            using (BinaryReader myReader = GetBinaryReader())
             {
-                DeletedRows = deletedRows;
-                _hasDeletedRecords = DeletedRows.Count > 0;
-                return;
-            }
+                ReadTableHeader(myReader); // based on the header, set up the fields information etc.
 
-            FileInfo fi = new(_fileName);
-            long length = HeaderLength + (NumRecords * RecordLength);
-            long pos = myReader.BaseStream.Position;
-
-            if (HasEof(myReader.BaseStream, length))
-            {
-                length++;
-            }
-
-            if (fi.Length == length)
-            {
-                _hasDeletedRecords = false;
-
-                // No deleted rows detected
-                return;
-            }
-
-            myReader.BaseStream.Seek(pos, SeekOrigin.Begin);
-
-            _hasDeletedRecords = true;
-            int count = 0;
-            int row = 0;
-            while (count < NumRecords)
-            {
-                if (myReader.BaseStream.ReadByte() == (byte)' ')
+                // If the deleted rows were passed in, we don't need to look for them
+                if (deletedRows != null)
                 {
-                    count++;
-                }
-                else
-                {
-                    DeletedRows.Add(row);
+                    DeletedRows = deletedRows;
+                    _hasDeletedRecords = DeletedRows.Count > 0;
+                    return;
                 }
 
-                row++;
-                myReader.BaseStream.Seek(RecordLength - 1, SeekOrigin.Current);
+                FileInfo fi = new FileInfo(_fileName);
+                long length = HeaderLength + ((long)NumRecords * RecordLength);
+                long pos = myReader.BaseStream.Position;
+                if (HasEof(myReader.BaseStream, length))
+                {
+                    length++;
+                }
+
+                if (fi.Length == length)
+                {
+                    _hasDeletedRecords = false;
+
+                    // No deleted rows detected
+                    return;
+                }
+
+                _ = myReader.BaseStream.Seek(pos, SeekOrigin.Begin);
+
+                _hasDeletedRecords = true;
+                int count = 0;
+                int row = 0;
+                while (count < NumRecords)
+                {
+                    if (myReader.BaseStream.Length - myReader.BaseStream.Position < RecordLength)
+                    {
+                        throw new InvalidDataException(string.Format(DataStrings.DbfUnexpectedEndOfRecords, _fileName));
+                    }
+
+                    int marker = myReader.BaseStream.ReadByte();
+                    if (marker == -1)
+                    {
+                        throw new InvalidDataException(string.Format(DataStrings.DbfUnexpectedEndOfRecords, _fileName));
+                    }
+
+                    if (marker == (byte)' ')
+                    {
+                        count++;
+                    }
+                    else
+                    {
+                        DeletedRows.Add(row);
+                    }
+
+                    row++;
+                    _ = myReader.BaseStream.Seek(RecordLength - 1, SeekOrigin.Current);
+                }
             }
         }
 
@@ -1423,34 +1438,20 @@ namespace DotSpatial.Data
 
         private void GetRowOffsets()
         {
-            double fileLength = GetFileLength();
-            if (fileLength == 0)
-            {
-                return; // The file is empty, so we are done here
-            }
-
             if (_hasDeletedRecords)
             {
-                int length = (int)(fileLength - HeaderLength - 1);
-                int recordCount = length / RecordLength;
                 _offsets = new long[NumRecords];
-                int j = 0; // undeleted index
-                using BinaryReader myReader = GetBinaryReader();
-                for (int i = 0; i <= recordCount; i++)
+                int rawRow = 0;
+                int deletedIndex = 0;
+                for (int row = 0; row < NumRecords; row++, rawRow++)
                 {
-                    // seek to byte
-                    myReader.BaseStream.Seek(HeaderLength + 1 + (i * RecordLength), SeekOrigin.Begin);
-                    byte cb = myReader.ReadByte();
-                    if (cb != '*')
+                    while (deletedIndex < DeletedRows.Count && DeletedRows[deletedIndex] == rawRow)
                     {
-                        _offsets[j] = i * RecordLength;
+                        deletedIndex++;
+                        rawRow++;
                     }
 
-                    j++;
-                    if (j == NumRecords)
-                    {
-                        break;
-                    }
+                    _offsets[row] = (long)rawRow * RecordLength;
                 }
             }
 
@@ -1623,9 +1624,10 @@ namespace DotSpatial.Data
         /// <returns>The parsed value of the field or <see cref="DBNull.Value"/>.</returns>
         private object ParseColumn(Field field, int currentRow, byte[] bBuffer, int startIndex, int length, DataTable table)
         {
-            Debug.Assert(startIndex >= 0, "startIndex must be >= 0");
-            Debug.Assert(length > 0, "length must be > 0");
-            Debug.Assert(startIndex + length <= bBuffer.Length, "startIndex + length must be <= bBuffer.Length");
+            if (bBuffer == null || startIndex < 0 || length <= 0 || startIndex > bBuffer.Length - length)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfInvalidFieldRange, field.ColumnName, currentRow + 1, _fileName));
+            }
 
             object result = DBNull.Value;
             switch (field.TypeCharacter)
@@ -1942,7 +1944,7 @@ namespace DotSpatial.Data
             FileType = reader.ReadByte();
             if (FileType != 0x03)
             {
-                throw new NotSupportedException("Unsupported DBF reader Type " + FileType);
+                throw new NotSupportedException(string.Format(DataStrings.DbfUnsupportedType, _fileName, FileType));
             }
 
             // parse the update date information.
@@ -1969,19 +1971,43 @@ namespace DotSpatial.Data
             // read the length of a record
             RecordLength = reader.ReadInt16();
 
+            if (NumRecords < 0)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfInvalidRecordCount, _fileName));
+            }
+
+            if (HeaderLength < FileDescriptorSize + 1 ||
+                (HeaderLength - FileDescriptorSize - 1) % FileDescriptorSize != 0 ||
+                HeaderLength > reader.BaseStream.Length)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfInvalidHeaderLength, _fileName));
+            }
+
+            if (RecordLength < 1)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfInvalidRecordLength, _fileName));
+            }
+
+            // Deleted records may still occupy space in the file, so only enforce a lower bound.
+            if (HeaderLength + ((long)NumRecords * RecordLength) > reader.BaseStream.Length)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfRecordCountExceedsFile, _fileName));
+            }
+
             // skip reserved/unused bytes in the header.
-            reader.ReadBytes(17);
+            _ = reader.ReadBytes(17);
 
             // read Language Driver ID (LDID)
             LanguageDriverId = reader.ReadByte();
 
             // skip remaining reserved/unused bytes in header
-            reader.ReadBytes(2);
+            _ = reader.ReadBytes(2);
 
             // calculate the number of Fields in the header
             _numFields = (HeaderLength - FileDescriptorSize - 1) / FileDescriptorSize;
 
             _columns = new List<Field>();
+            int fieldBytes = 1; // Deletion marker.
 
             for (int i = 0; i < _numFields; i++)
             {
@@ -2001,12 +2027,17 @@ namespace DotSpatial.Data
 
                 // read the field length in bytes
                 byte tempLength = reader.ReadByte();
+                fieldBytes += tempLength;
+                if (tempLength == 0 || fieldBytes > RecordLength)
+                {
+                    throw new InvalidDataException(string.Format(DataStrings.DbfInvalidFieldLength, _fileName));
+                }
 
                 // read the field decimal count in bytes
                 byte decimalcount = reader.ReadByte();
 
                 // read the reserved bytes.
-                reader.ReadBytes(14);
+                _ = reader.ReadBytes(14);
                 int j = 1;
                 string tempName = name;
                 while (_dataTable.Columns.Contains(tempName))
@@ -2016,7 +2047,7 @@ namespace DotSpatial.Data
                 }
 
                 name = tempName;
-                Field myField = new(name, code, tempLength, decimalcount)
+                Field myField = new Field(name, code, tempLength, decimalcount)
                 {
                     DataAddress = dataAddress
                 };
@@ -2025,8 +2056,13 @@ namespace DotSpatial.Data
                 _dataTable.Columns.Add(myField);
             }
 
+            if (fieldBytes != RecordLength)
+            {
+                throw new InvalidDataException(string.Format(DataStrings.DbfInvalidRecordLength, _fileName));
+            }
+
             // Last byte is a marker for the end of the field definitions.
-            reader.ReadBytes(1);
+            _ = reader.ReadByte();
         }
 
         /// <summary>
@@ -2078,17 +2114,9 @@ namespace DotSpatial.Data
         {
             DataRow result = _dataTable.NewRow();
 
-            long start;
-            if (_hasDeletedRecords == false)
-            {
-                start = currentRow * RecordLength;
-            }
-            else
-            {
-                start = _offsets[currentRow];
-            }
+            long start = _hasDeletedRecords == false ? (long)currentRow * RecordLength : _offsets[currentRow];
 
-            myReader.BaseStream.Seek(HeaderLength + 1 + start, SeekOrigin.Begin);
+            _ = myReader.BaseStream.Seek(HeaderLength + 1 + start, SeekOrigin.Begin);
 
             byte[] byteBuffer = null;
             for (int col = 0; col < _dataTable.Columns.Count; col++)
@@ -2106,7 +2134,13 @@ namespace DotSpatial.Data
                 int current = 0;
                 while (current < currentField.Length)
                 {
-                    current += myReader.Read(byteBuffer, current, currentField.Length - current);
+                    int read = myReader.Read(byteBuffer, current, currentField.Length - current);
+                    if (read == 0)
+                    {
+                        throw new EndOfStreamException(string.Format(DataStrings.DbfUnexpectedEndOfRecord, _fileName));
+                    }
+
+                    current += read;
                 }
 
                 result[currentField.ColumnName] = ParseColumn(currentField, currentRow, byteBuffer, 0, currentField.Length, _dataTable);

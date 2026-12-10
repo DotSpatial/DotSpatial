@@ -164,7 +164,7 @@ namespace DotSpatial.Data
             {
                 case ShapeType.MultiPatch:
                 case ShapeType.NullShape:
-                    throw new NotImplementedException(DataStrings.ShapeTypeNotYetSupported);
+                    throw new NotImplementedException(string.Format(DataStrings.ShapefileUnsupportedType, name, head.ShapeType));
 
                 case ShapeType.MultiPoint:
                 case ShapeType.MultiPointM:

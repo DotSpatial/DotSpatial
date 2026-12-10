@@ -355,15 +355,15 @@ namespace DotSpatial.Data.Tests
         [TestCase("cities.shp", "Could not find file '{0}'.")]
         [TestCase("cities.shx", "The file {0} could not be found.")]
         [TestCase("cities.prj", "")]
-        [TestCase("cities.dbf", "Could not find file '{0}'.")]
+        [TestCase("cities.dbf", "The associated DBF file '{0}' is missing.")]
         [TestCase("rivers.shp", "Could not find file '{0}'.")]
         [TestCase("rivers.shx", "The file {0} could not be found.")]
         [TestCase("rivers.prj", "")]
-        [TestCase("rivers.dbf", "Could not find file '{0}'.")]
+        [TestCase("rivers.dbf", "The associated DBF file '{0}' is missing.")]
         [TestCase("states.shp", "Could not find file '{0}'.")]
         [TestCase("states.shx", "The file {0} could not be found.")]
         [TestCase("states.prj", "")]
-        [TestCase("states.dbf", "Could not find file '{0}'.")]
+        [TestCase("states.dbf", "The associated DBF file '{0}' is missing.")]
         public void OpenFileThrowsRightException(string missingFile, string errorMessage)
         {
             string missingFileExt = Path.GetExtension(missingFile);
@@ -388,6 +388,10 @@ namespace DotSpatial.Data.Tests
             {
                 var e = Assert.Throws<FileNotFoundException>(() => FeatureSet.OpenFile(tmpFile));
                 Assert.AreEqual(string.Format(errorMessage, missingTmpFile), e.Message);
+                if (missingFileExt == ".dbf")
+                {
+                    Assert.AreEqual(missingTmpFile, e.FileName);
+                }
             }
             else
             {

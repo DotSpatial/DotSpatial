@@ -132,4 +132,31 @@
   <data name="ParseFailed_S" xml:space="preserve">
     <value>The value you entered could not be parsed into a %S. Make sure the value is in the valid range.</value>
   </data>
+  <data name="ScrollableQuest_Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="ScrollableQuest_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="ScrollableQuest_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ScrollableQuest_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ScrollableQuest_LoadErrors" xml:space="preserve">
+    <value>Errors loading files</value>
+  </data>
+  <data name="ScrollableQuest_LoadErrorsHeading" xml:space="preserve">
+    <value>The following errors occurred while loading files:</value>
+  </data>
+  <data name="ScrollableQuest_NoData" xml:space="preserve">
+    <value>The file '{0}' could not be opened.</value>
+  </data>
+  <data name="ScrollableQuest_NoLayer" xml:space="preserve">
+    <value>No layer could be created for the file '{0}'.</value>
+  </data>
+  <data name="ScrollableQuest_LoadErrorFormat" xml:space="preserve">
+    <value>An error occurred while loading the file '{0}': {1}</value>
+  </data>
 </root>
